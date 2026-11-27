@@ -164,8 +164,16 @@ function App() {
   const [show, setShow] = useState<Show>({} as Show);
   const [heights, setHeights] = useState<string[]>([]);
 
+  const PHOENIX_CHRISTMAS_SHOW = "Phoenix Christmas Show - 2026";
+  const isPhoenixLeagueShow =
+    !!show?.name &&
+    show.name.includes("Phoenix") &&
+    !show.name.includes(PHOENIX_CHRISTMAS_SHOW);
   const showLeaguePointsButton =
-    !!show?.name && (show.name.includes("JS") || show.name.includes("Babel"));
+    !!show?.name &&
+    (show.name.includes("JS") ||
+      show.name.includes("Babel") ||
+      isPhoenixLeagueShow);
 
   // Effects
   useEffect(() => {
@@ -1818,7 +1826,10 @@ function App() {
           </Typography>
           <Typography variant="body2" color="text.secondary" mb={2}>
             This will replace existing league points for every height and grade
-            group in this class. Top 10 clear runs receive 10 down to 1 points.
+            group in this class.{" "}
+            {isPhoenixLeagueShow
+              ? "Placings 1st–6th earn 20, 15, 12, 9, 6, and 3 points (non-eliminated only). League-linked classes also award +5 per clear round (run_data \"0\", or one clear single-round run)."
+              : "Top 10 clear runs receive 10 down to 1 points."}
           </Typography>
           {leaguePointsPreview.map((group) => {
             const scorers = (group.entries ?? []).filter(
