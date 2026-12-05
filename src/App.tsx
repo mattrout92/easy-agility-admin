@@ -96,8 +96,8 @@ type C = {
   status?: string;
 };
 
-const showID = 72;
-const ringId = 3;
+const showID = 81;
+const ringId = 23;
 const CLOSE_CLASS_PIN = "7359"; // PIN code required to close a class
 const IS_WISHTICKET_SHOW = false;
 
@@ -1828,7 +1828,7 @@ function App() {
             This will replace existing league points for every height and grade
             group in this class.{" "}
             {isPhoenixLeagueShow
-              ? "Placings 1st–6th earn 20, 15, 12, 9, 6, and 3 points (non-eliminated only). League-linked classes also award +5 per clear round (run_data \"0\", or one clear single-round run)."
+              ? 'Placings 1st–6th earn 20, 15, 12, 9, 6, and 3 points (non-eliminated only). League-linked classes also award +5 per clear round (run_data "0", or one clear single-round run).'
               : "Top 10 clear runs receive 10 down to 1 points."}
           </Typography>
           {leaguePointsPreview.map((group) => {
