@@ -4,13 +4,13 @@ import "./index.css";
 import App from "./App";
 import reportWebVitals from "./reportWebVitals";
 import { ThemeProvider } from "@mui/material";
-import AGILITY_THEME from "./theme/agilityTheme";
+import ADMIN_THEME from "./theme/adminTheme";
 
 const root = ReactDOM.createRoot(
   document.getElementById("root") as HTMLElement
 );
 
-const THEME = AGILITY_THEME;
+const THEME = ADMIN_THEME;
 
 root.render(
   <React.StrictMode>

@@ -14,8 +14,6 @@ import {
   Snackbar,
   TextField,
   Typography,
-  AppBar,
-  Toolbar,
   Container,
   Card,
   CardContent,
@@ -23,7 +21,6 @@ import {
   Tab,
   Chip,
   IconButton,
-  Divider,
   RadioGroup,
   Radio,
   FormControlLabel,
@@ -33,7 +30,6 @@ import {
 import {
   PlayArrow,
   Queue,
-  Score,
   Settings,
   Refresh,
   Warning,
@@ -41,21 +37,129 @@ import {
   Cancel,
   Timer,
   Speed,
+  Campaign,
+  EmojiEvents,
+  Logout,
+  Lock,
 } from "@mui/icons-material";
 import axios from "axios";
-import { DataGrid } from "@mui/x-data-grid";
+import { colors, HERO_OVERLAP, radius, shadow, type } from "./theme/tokens";
+import { heroBackground, kickerSx, onHeroButtonSx } from "./theme/ui";
+import dogLogo from "./assets/easy-agility-dog-white.png";
 
+/** A dialog: a white, rounded, raised card that fits a phone screen. */
 const modalStyle = {
-  minWidth: "350px",
   position: "absolute" as "absolute",
   top: "50%",
   left: "50%",
   transform: "translate(-50%, -50%)",
   width: 400,
-  bgcolor: "white",
-  border: "2px solid #000",
-  boxShadow: 24,
-  p: 4,
+  maxWidth: "calc(100vw - 32px)",
+  maxHeight: "calc(100vh - 32px)",
+  overflowY: "auto" as "auto",
+  boxSizing: "border-box" as "border-box",
+  bgcolor: colors.white,
+  borderRadius: `${radius.xl}px`,
+  boxShadow: shadow.raised,
+  outline: "none",
+  p: { xs: 2.5, sm: 3 },
+};
+
+/** A small, uppercase, spaced label in muted navy, e.g. above a card's title. */
+const sectionLabelSx = {
+  display: "block",
+  color: colors.textMuted,
+  fontSize: type.section.fontSize,
+  fontWeight: type.section.fontWeight,
+  letterSpacing: type.section.letterSpacing,
+  textTransform: "uppercase" as "uppercase",
+  lineHeight: 1.5,
+};
+
+/**
+ * A scoring keypad button in a fixed colour. Hover keeps the same colour, so a
+ * tapped button on a touch screen doesn't stay tinted afterwards.
+ */
+const keypadSx = (bg: string, fg: string = colors.white) => ({
+  bgcolor: bg,
+  color: fg,
+  fontWeight: 700,
+  borderRadius: `${radius.md}px`,
+  "&:hover": { bgcolor: bg, filter: "brightness(0.92)" },
+});
+
+/** Scoring keypad colours, in the colour families the ring has always used. */
+const KEYPAD = {
+  fault: colors.successText,
+  handler: colors.mutedText,
+  nfc: colors.navyMid,
+  eliminated: colors.error,
+};
+
+const initialsOf = (name?: string) =>
+  name
+    ?.split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2) || "?";
+
+/** A round photo, falling back to initials. Navy for the competitor in focus, muted in lists. */
+function CompetitorAvatar({
+  name,
+  src,
+  size = 56,
+  tone = "navy",
+}: {
+  name?: string;
+  src?: string;
+  size?: number;
+  tone?: "navy" | "muted";
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const showImage = !!src && src !== failed;
+  return (
+    <Box
+      sx={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        flexShrink: 0,
+        overflow: "hidden",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        bgcolor: tone === "navy" ? colors.navy : colors.mutedBg,
+        color: tone === "navy" ? colors.white : colors.navy,
+        fontSize: Math.round(size * 0.36),
+        fontWeight: 700,
+      }}
+    >
+      {showImage ? (
+        <Box
+          component="img"
+          src={src}
+          alt={`${name}`}
+          onError={() => setFailed(src!)}
+          sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        initialsOf(name)
+      )}
+    </Box>
+  );
+}
+
+const formatShowDate = (date?: Date | string) => {
+  if (!date) return "";
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 };
 
 export type Entry = {
@@ -111,7 +215,7 @@ function TabPanel({ children, value, index, ...other }: any) {
       aria-labelledby={`simple-tab-${index}`}
       {...other}
     >
-      {value === index && <Box sx={{ p: { xs: 1, md: 3 } }}>{children}</Box>}
+      {value === index && <Box>{children}</Box>}
     </div>
   );
 }
@@ -460,29 +564,55 @@ function App() {
 
   const submitResult = async (entryId: number) => {
     setDisableSubmit(true);
-    await axios.post(
-      `https://api.easyagility.co.uk/entries/${entryId}/unqueue`,
-    );
-    await axios.post(
-      `https://api.easyagility.co.uk/entries/${entryId}/results`,
-      {
-        id: entryId,
-        partnership: nextEntry.partnership,
-        time: parseFloat(time),
-        nfc_run: nfcRun,
-        eliminated: eliminated,
-        total_faults: faults.length * 5 + faults100.length * 100,
-        run_data: faults,
-        points: points,
-        is_wish_ticket: false,
-      },
-    );
+    try {
+      await axios.post(
+        `https://api.easyagility.co.uk/entries/${entryId}/unqueue`,
+      );
+      await axios.post(
+        `https://api.easyagility.co.uk/entries/${entryId}/results`,
+        {
+          id: entryId,
+          partnership: nextEntry.partnership,
+          time: parseFloat(time),
+          nfc_run: nfcRun,
+          eliminated: eliminated,
+          total_faults: faults.length * 5 + faults100.length * 100,
+          run_data: faults,
+          points: points,
+          is_wish_ticket: false,
+        },
+      );
+    } catch (error) {
+      // Nothing is cleared, so the scorer can press Submit again. Both requests
+      // are safe to repeat: a second save replaces the first, it doesn't add one.
+      console.error("Error submitting result:", error);
+      setSnackbarMessage(
+        "The result wasn't saved. Check the connection and press Submit again.",
+      );
+      setSnackbarSeverity("error");
+      setSnackbarOpen(true);
+      setDisableSubmit(false);
+      return;
+    }
     setTime("");
     setPoints([]);
     setEliminated(false);
     setNFCRun(false);
     setFaults([]);
-    await getNextEntry();
+    setFaults100([]);
+    try {
+      await getNextEntry();
+    } catch (error) {
+      // The result is saved. Clear the dog that just ran, so it can't be
+      // submitted again with the blank form, and let the scorer press Refresh.
+      console.error("Error loading the next entry:", error);
+      setNextEntry({} as Entry);
+      setSnackbarMessage(
+        "Result saved, but the next dog didn't load. Press Refresh.",
+      );
+      setSnackbarSeverity("error");
+      setSnackbarOpen(true);
+    }
     setDisableSubmit(false);
     setSubmitResultOpen(false);
   };
@@ -508,35 +638,36 @@ function App() {
 
     return (
       <Card
+        role="alert"
         sx={{
           mb: 2,
-          bgcolor: "#fff3cd",
-          border: "1px solid #ffeaa7",
-          mx: { xs: 0, md: 0 },
+          bgcolor: colors.warningBg,
+          color: colors.warningText,
         }}
       >
-        <CardContent sx={{ p: { xs: 1, md: 2 } }}>
-          <Box display="flex" alignItems="center" mb={2}>
-            <Warning color="warning" sx={{ mr: 1 }} />
-            <Typography variant="h6" color="warning.dark">
+        <CardContent>
+          <Box display="flex" alignItems="center" gap={1} mb={1.5}>
+            <Warning sx={{ color: colors.warningText }} />
+            <Typography variant="h6" sx={{ color: colors.warningText }}>
               New Class Warning
             </Typography>
           </Box>
-          <Typography variant="body1" color="warning.dark" mb={2}>
+          <Typography variant="body1" sx={{ color: colors.warningText }} mb={1.5}>
             The last entry was in a different class. Please review the details:
           </Typography>
-          <Typography variant="h6" mb={2}>
+          <Typography variant="h6" mb={1.5} sx={{ color: colors.navy }}>
             {nextEntry.class_name} - <strong>{nextEntry.partnership}</strong>
           </Typography>
-          <Typography variant="body2" color="warning.dark" mb={3}>
+          <Typography variant="body2" sx={{ color: colors.warningText }} mb={2.5}>
             If this is correct, continue. If incorrect, ask the queuer to
             unqueue everyone in this class and return to the correct class on
             the queuer's device.
           </Typography>
-          <Box display="flex" gap={2}>
+          <Box display="flex" gap={1.5} flexWrap="wrap">
             <Button
               variant="contained"
-              color="success"
+              color="primary"
+              size="large"
               onClick={() => {
                 setNextEntry({
                   ...nextEntry,
@@ -546,7 +677,13 @@ function App() {
             >
               Continue
             </Button>
-            <Button variant="outlined" onClick={() => getNextEntry()}>
+            <Button
+              variant="outlined"
+              color="primary"
+              size="large"
+              startIcon={<Refresh />}
+              onClick={() => getNextEntry()}
+            >
               Refresh
             </Button>
           </Box>
@@ -559,14 +696,38 @@ function App() {
   const renderCurrentCompetitor = () => {
     if (!nextEntry.id || nextEntry.id === 0) {
       return (
-        <Card sx={{ mb: 2, bgcolor: "#f8f9fa", mx: { xs: 0, md: 0 } }}>
-          <CardContent sx={{ p: { xs: 1, md: 2 } }}>
-            <Typography variant="h6" color="text.secondary" textAlign="center">
+        <Card sx={{ mb: 2 }}>
+          <CardContent
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              textAlign: "center",
+              py: 4,
+            }}
+          >
+            <Box
+              sx={{
+                width: 56,
+                height: 56,
+                borderRadius: "50%",
+                bgcolor: colors.infoBg,
+                color: colors.navy,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                mb: 1.5,
+              }}
+            >
+              <Queue />
+            </Box>
+            <Typography variant="h6" color="text.primary">
               No entries currently queued to run
             </Typography>
             <Button
-              variant="contained"
+              variant="outlined"
               color="primary"
+              startIcon={<Refresh />}
               onClick={() => getNextEntry()}
               sx={{ mt: 2 }}
             >
@@ -578,8 +739,11 @@ function App() {
     }
 
     return (
-      <Card sx={{ mb: 2, mx: { xs: 0, md: 0 } }}>
-        <CardContent sx={{ p: { xs: 1, md: 2 } }}>
+      <Card sx={{ mb: 2 }}>
+        <CardContent>
+          <Typography component="div" sx={{ ...sectionLabelSx, mb: 1 }}>
+            Now running
+          </Typography>
           {/* Wish Ticket Banner - Show prominently at the top */}
           {nextEntry.is_wish_ticket && (
             <Alert severity="info" sx={{ mb: 2 }}>
@@ -595,53 +759,20 @@ function App() {
 
           {/* Compact Competitor Information */}
           <Box display="flex" alignItems="center" gap={2} mb={1}>
-            {/* Small Competitor Avatar */}
-            <Box
-              sx={{
-                width: 50,
-                height: 50,
-                borderRadius: "50%",
-                border: "2px solid #1976d2",
-                flexShrink: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                bgcolor: nextEntry.picture_url ? "transparent" : "#f5f5f5",
-                color: "#757575",
-                fontSize: "20px",
-                fontWeight: "bold",
-              }}
-            >
-              {nextEntry.picture_url ? (
-                <Box
-                  component="img"
-                  src={nextEntry.picture_url}
-                  alt={`${nextEntry.partnership}`}
-                  sx={{
-                    width: "100%",
-                    height: "100%",
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                  }}
-                />
-              ) : (
-                // Default avatar with initials or icon
-                nextEntry.partnership
-                  ?.split(" ")
-                  .map((name) => name[0])
-                  .join("")
-                  .toUpperCase()
-                  .slice(0, 2) || "?"
-              )}
-            </Box>
+            <CompetitorAvatar
+              name={nextEntry.partnership}
+              src={nextEntry.picture_url}
+              size={56}
+            />
 
             {/* Compact Competitor Details */}
-            <Box flex={1}>
+            <Box flex={1} minWidth={0}>
               <Typography
                 variant="h6"
                 fontWeight="bold"
-                color="primary"
-                mb={0.5}
+                color="text.primary"
+                mb={0.25}
+                sx={{ overflowWrap: "anywhere" }}
               >
                 {nextEntry.partnership}
               </Typography>
@@ -652,7 +783,7 @@ function App() {
           </Box>
 
           {/* Compact Status and Alerts */}
-          <Box display="flex" gap={1} flexWrap="wrap" mb={1}>
+          <Box display="flex" gap={1} flexWrap="wrap">
             {nextEntry.is_wish_ticket && (
               <Chip
                 label="Wish Ticket"
@@ -673,12 +804,7 @@ function App() {
               <Chip label="NFC" color="info" icon={<Speed />} size="small" />
             )}
             {nextEntry.partnership?.includes("Olivia Wood") && (
-              <Chip
-                label="Autistic"
-                color="warning"
-                size="small"
-                variant="outlined"
-              />
+              <Chip label="Autistic" color="warning" size="small" />
             )}
           </Box>
         </CardContent>
@@ -695,20 +821,16 @@ function App() {
     const isPairs = nextEntry.class_name.toLowerCase().includes("pairs");
 
     return (
-      <Card sx={{ p: { xs: 0, md: 1 } }}>
-        {" "}
-        {/* No padding on mobile/tablet, minimal on laptop+ */}
-        <CardContent sx={{ p: { xs: 1, md: 1 } }}>
-          {" "}
-          {/* Minimal padding */}
-          <Typography variant="h6" mb={1} textAlign="center">
+      <Card>
+        <CardContent sx={{ p: { xs: 1.5, sm: 2.5 }, "&:last-child": { pb: { xs: 1.5, sm: 2.5 } } }}>
+          <Typography component="h2" sx={{ ...sectionLabelSx, mb: 1.5 }}>
             Scoring
           </Typography>
           {/* Submit Button - Moved to top for easy access */}
           <Button
             fullWidth
             variant="contained"
-            color="success"
+            color="primary"
             size="large"
             disabled={
               !nfcRun &&
@@ -716,7 +838,7 @@ function App() {
               (time === "" || time === "0" || time === "0.000")
             }
             onClick={() => setSubmitResultOpen(true)}
-            sx={{ mb: 2, py: 2, fontSize: "1.2rem" }}
+            sx={{ mb: 2, py: 2, fontSize: "1.2rem", borderRadius: `${radius.md}px` }}
             startIcon={<CheckCircle />}
           >
             Submit Result
@@ -729,7 +851,10 @@ function App() {
             label="Competitor Time"
             value={time}
             onChange={handleChangeTime}
-            sx={{ mb: 2 }}
+            sx={{
+              mb: 2,
+              "& input": { fontSize: "1.375rem", fontWeight: 700, py: 1.75 },
+            }}
             InputProps={{
               startAdornment: <Timer sx={{ mr: 1, color: "text.secondary" }} />,
             }}
@@ -765,7 +890,8 @@ function App() {
                 setPoints(p);
               }}
               sx={{
-                bgcolor:
+                // Snooker ball colours.
+                ...keypadSx(
                   point === 1
                     ? "red"
                     : point === 2
@@ -779,10 +905,11 @@ function App() {
                             : point === 6
                               ? "pink"
                               : "black",
-                color: [2, 6].includes(point) ? "black" : "white",
+                  [2, 6].includes(point) ? "black" : "white",
+                ),
+                width: "100%",
                 minHeight: "80px",
                 fontSize: "1.5rem",
-                fontWeight: "bold",
               }}
             >
               {point}
@@ -795,7 +922,12 @@ function App() {
             color="error"
             disabled={eliminated}
             onClick={() => setEliminated(!eliminated)}
-            sx={{ minHeight: "80px", fontSize: "1.5rem", fontWeight: "bold" }}
+            sx={{
+              ...keypadSx(KEYPAD.eliminated),
+              width: "100%",
+              minHeight: "80px",
+              fontSize: "1.5rem",
+            }}
           >
             E
           </Button>
@@ -858,23 +990,25 @@ function App() {
                     ]);
                   }}
                   sx={{
-                    bgcolor: (() => {
-                      const pointValue = show?.classes?.find(
-                        (c) => c.name === nextEntry.class_name,
-                      )?.metadata?.["gamblers_points"][item];
-                      return pointValue === 5
-                        ? "green"
-                        : pointValue === 4
-                          ? "orange"
-                          : pointValue === 2
-                            ? "blue"
-                            : pointValue === 1
-                              ? "purple"
-                              : "black";
-                    })(),
+                    ...keypadSx(
+                      (() => {
+                        const pointValue = show?.classes?.find(
+                          (c) => c.name === nextEntry.class_name,
+                        )?.metadata?.["gamblers_points"][item];
+                        // Orange is the deeper accent so white text stays readable.
+                        return pointValue === 5
+                          ? "green"
+                          : pointValue === 4
+                            ? colors.accentStrong
+                            : pointValue === 2
+                              ? "blue"
+                              : pointValue === 1
+                                ? "purple"
+                                : "black";
+                      })(),
+                    ),
                     minHeight: { xs: "60px", md: "80px" },
                     fontSize: { xs: "1.2rem", md: "1.5rem" },
-                    fontWeight: "bold",
                     width: "100%",
                   }}
                 >
@@ -893,9 +1027,9 @@ function App() {
           color="error"
           onClick={() => setEliminated(!eliminated)}
           sx={{
+            ...keypadSx(KEYPAD.eliminated),
             minHeight: { xs: "60px", md: "80px" },
             fontSize: { xs: "1.2rem", md: "1.5rem" },
-            fontWeight: "bold",
           }}
           fullWidth
         >
@@ -940,10 +1074,9 @@ function App() {
             variant="contained"
             onClick={() => setFaults([...faults, "R"])}
             sx={{
-              bgcolor: "green",
+              ...keypadSx(KEYPAD.fault),
               minHeight: "100px",
               fontSize: "2rem",
-              fontWeight: "bold",
             }}
             fullWidth
           >
@@ -955,10 +1088,9 @@ function App() {
             variant="contained"
             onClick={() => setFaults([...faults, "5"])}
             sx={{
-              bgcolor: "green",
+              ...keypadSx(KEYPAD.fault),
               minHeight: "100px",
               fontSize: "2rem",
-              fontWeight: "bold",
             }}
             fullWidth
           >
@@ -972,10 +1104,9 @@ function App() {
               variant="contained"
               onClick={() => setFaults100([...faults100, "100"])}
               sx={{
-                bgcolor: "green",
+                ...keypadSx(KEYPAD.fault),
                 minHeight: "100px",
                 fontSize: "2rem",
-                fontWeight: "bold",
               }}
               fullWidth
             >
@@ -989,11 +1120,9 @@ function App() {
             variant="contained"
             onClick={() => setFaults([...faults, "H"])}
             sx={{
-              bgcolor: "gray",
-              color: "white",
+              ...keypadSx(KEYPAD.handler),
               minHeight: "100px",
               fontSize: "2rem",
-              fontWeight: "bold",
             }}
             fullWidth
           >
@@ -1005,10 +1134,9 @@ function App() {
             variant="contained"
             onClick={() => setNFCRun(!nfcRun)}
             sx={{
-              bgcolor: "blue",
+              ...keypadSx(KEYPAD.nfc),
               minHeight: "100px",
               fontSize: "1.8rem",
-              fontWeight: "bold",
             }}
             fullWidth
           >
@@ -1021,10 +1149,9 @@ function App() {
             variant="contained"
             onClick={() => setEliminated(!eliminated)}
             sx={{
-              bgcolor: "red",
+              ...keypadSx(KEYPAD.eliminated),
               minHeight: "100px",
               fontSize: "2rem",
-              fontWeight: "bold",
             }}
             fullWidth
           >
@@ -1035,6 +1162,7 @@ function App() {
 
       <Button
         variant="outlined"
+        color="primary"
         onClick={() => {
           const f = [...faults];
           f.pop();
@@ -1049,13 +1177,14 @@ function App() {
       {nextEntry.class_name.toLowerCase().includes("pairs") && (
         <Button
           variant="outlined"
+          color="primary"
           onClick={() => {
             const f = [...faults100];
             f.pop();
             setFaults100(f);
           }}
           fullWidth
-          sx={{ py: 1.5, fontSize: "1.1rem" }}
+          sx={{ py: 1.5, mt: 1, fontSize: "1.1rem" }}
         >
           Undo Last 100 Fault
         </Button>
@@ -1069,7 +1198,10 @@ function App() {
       {classValue === 0 ? (
         <Card>
           <CardContent>
-            <Typography variant="h6" mb={3} textAlign="center">
+            <Typography component="div" sx={{ ...sectionLabelSx, mb: 0.5 }}>
+              Queue
+            </Typography>
+            <Typography variant="h6" mb={2.5}>
               Please select a class to view the queue
             </Typography>
             <FormControl fullWidth>
@@ -1099,54 +1231,59 @@ function App() {
         </Card>
       ) : (
         <Box>
-          <Card sx={{ mb: 2, mx: { xs: 0, md: 0 } }}>
-            <CardContent sx={{ p: { xs: 1, md: 2 } }}>
-              <Typography variant="h6" mb={2}>
-                Queue - {show?.classes?.find((c) => c.id === classValue)?.name}
+          <Card sx={{ mb: 2 }}>
+            <CardContent>
+              <Typography component="div" sx={{ ...sectionLabelSx, mb: 0.5 }}>
+                Queue
+              </Typography>
+              <Typography variant="h5" component="h2" mb={2}>
+                {show?.classes?.find((c) => c.id === classValue)?.name}
               </Typography>
 
               <Box display="flex" gap={1} flexWrap="wrap">
                 <Button
-                  variant="contained"
+                  variant="outlined"
+                  color="primary"
                   onClick={() => setClassDetailsOpen(true)}
                   startIcon={<Settings />}
                 >
                   Course Details
                 </Button>
                 <Button
-                  variant="contained"
-                  color="warning"
+                  variant="outlined"
+                  color="error"
                   onClick={() => setCloseClassOpen(true)}
-                  startIcon={<Cancel />}
+                  startIcon={<Lock />}
                 >
                   Close Class
                 </Button>
                 {showLeaguePointsButton && (
                   <Button
-                    variant="contained"
+                    variant="outlined"
                     color="primary"
                     onClick={previewLeaguePoints}
                     disabled={leaguePointsLoading}
-                    startIcon={<Score />}
+                    startIcon={<EmojiEvents />}
                   >
                     Generate League Points
                   </Button>
                 )}
                 <Button
-                  variant="contained"
-                  color="secondary"
+                  variant="outlined"
+                  color="primary"
                   onClick={() => setSendMessageOpen(true)}
-                  startIcon={<Score />}
+                  startIcon={<Campaign />}
                 >
                   PA Announcement
                 </Button>
                 <Button
-                  variant="contained"
-                  color="error"
+                  variant="text"
+                  color="primary"
                   onClick={() => {
                     setClassValue(0);
                     setHeight("");
                   }}
+                  startIcon={<Logout />}
                 >
                   Exit Class
                 </Button>
@@ -1154,16 +1291,15 @@ function App() {
             </CardContent>
           </Card>
 
-          <Card sx={{ mb: 2, mx: { xs: 0, md: 0 } }}>
-            <CardContent sx={{ p: { xs: 1, md: 2 } }}>
+          <Card sx={{ mb: 2 }}>
+            <CardContent>
               <FormControl fullWidth>
                 <FormLabel
                   component="legend"
                   sx={{
-                    mb: 2,
-                    fontSize: "1rem",
-                    fontWeight: 600,
-                    color: "text.primary",
+                    ...sectionLabelSx,
+                    mb: 1.5,
+                    "&.Mui-focused": { color: colors.textMuted },
                   }}
                 >
                   Select A Height
@@ -1192,37 +1328,38 @@ function App() {
                       label={
                         <Box
                           sx={{
-                            px: 3,
-                            py: 1.5,
-                            border: 2,
-                            borderRadius: 2,
+                            px: 2.5,
+                            minHeight: 44,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            boxSizing: "border-box",
+                            border: "1.5px solid",
+                            borderRadius: `${radius.pill}px`,
                             borderColor:
                               height === heightOption
-                                ? "primary.main"
-                                : "grey.300",
+                                ? colors.navy
+                                : colors.chipBorder,
                             bgcolor:
                               height === heightOption
-                                ? "primary.main"
-                                : "transparent",
+                                ? colors.navy
+                                : colors.white,
                             color:
                               height === heightOption
-                                ? "white"
-                                : "text.primary",
-                            fontWeight: height === heightOption ? 600 : 500,
-                            fontSize: "0.95rem",
+                                ? colors.white
+                                : colors.navy,
+                            fontWeight: height === heightOption ? 700 : 600,
+                            fontSize: "1rem",
                             cursor: "pointer",
-                            transition: "all 0.2s ease-in-out",
+                            transition: "background-color 0.15s ease, border-color 0.15s ease",
                             "&:hover": {
-                              borderColor: "primary.main",
+                              borderColor: colors.navy,
                               bgcolor:
                                 height === heightOption
-                                  ? "primary.dark"
-                                  : "primary.light",
-                              color: "white",
-                              transform: "translateY(-2px)",
-                              boxShadow: 2,
+                                  ? colors.navy
+                                  : colors.navyTint,
                             },
-                            minWidth: { xs: "80px", sm: "100px" },
+                            minWidth: { xs: "72px", sm: "88px" },
                             textAlign: "center",
                           }}
                         >
@@ -1291,104 +1428,61 @@ function App() {
                     <Card
                       key={entry.id}
                       sx={{
-                        mb: 2,
-                        mx: { xs: 0, md: 0 },
+                        mb: 1.5,
                         border: isQueued
-                          ? "2px solid #1976d2"
+                          ? `2px solid ${colors.navy}`
                           : isInactive
-                            ? "1px solid #d0d0d0"
-                            : "1px solid #e0e0e0",
-                        bgcolor: isQueued
-                          ? "#f3f8ff"
-                          : isInactive
-                            ? "#e8e8e8"
-                            : "white",
-                        position: "relative",
-                        opacity: isInactive ? 0.7 : 1,
+                            ? `1px solid ${colors.border}`
+                            : "none",
+                        // Finished and withdrawn runs sit back on the page colour,
+                        // without fading their text.
+                        bgcolor: isInactive ? colors.cardHeader : colors.white,
+                        boxShadow: isInactive ? "none" : shadow.card,
                       }}
                     >
                       {/* Queued indicator banner */}
                       {isQueued && (
                         <Box
                           sx={{
-                            position: "absolute",
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            bgcolor: "#1976d2",
-                            color: "white",
-                            py: 0.5,
+                            bgcolor: colors.navy,
+                            color: colors.white,
+                            py: 0.75,
                             px: 2,
                             textAlign: "center",
-                            fontSize: "0.75rem",
-                            fontWeight: "bold",
-                            borderTopLeftRadius: "4px",
-                            borderTopRightRadius: "4px",
+                            fontSize: type.section.fontSize,
+                            fontWeight: 700,
+                            letterSpacing: type.section.letterSpacing,
+                            textTransform: "uppercase",
                           }}
                         >
-                          🎯 QUEUED - READY TO RUN
+                          Queued - ready to run
                         </Box>
                       )}
 
-                      <CardContent
-                        sx={{ pt: isQueued ? 4 : 2, px: { xs: 1, md: 2 } }}
-                      >
+                      <CardContent sx={{ px: { xs: 1.5, sm: 2.5 } }}>
                         <Box
                           display="flex"
                           justifyContent="space-between"
                           alignItems="flex-start"
+                          gap={1.5}
                           mb={2}
                         >
-                          <Box flex={1}>
-                            <Box display="flex" alignItems="center" gap={2}>
-                              {/* Competitor Picture or Default Avatar */}
-                              <Box
-                                sx={{
-                                  width: 60,
-                                  height: 60,
-                                  borderRadius: "50%",
-                                  border: "2px solid #e0e0e0",
-                                  flexShrink: 0,
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  bgcolor: entry.picture_url
-                                    ? "transparent"
-                                    : "#f5f5f5",
-                                  color: "#757575",
-                                  fontSize: "24px",
-                                  fontWeight: "bold",
-                                }}
-                              >
-                                {entry.picture_url ? (
-                                  <Box
-                                    component="img"
-                                    src={entry.picture_url}
-                                    alt={`${entry.partnership}`}
-                                    sx={{
-                                      width: "100%",
-                                      height: "100%",
-                                      borderRadius: "50%",
-                                      objectFit: "cover",
-                                    }}
-                                  />
-                                ) : (
-                                  // Default avatar with initials or icon
-                                  entry.partnership
-                                    ?.split(" ")
-                                    .map((name) => name[0])
-                                    .join("")
-                                    .toUpperCase()
-                                    .slice(0, 2) || "?"
-                                )}
-                              </Box>
+                          <Box flex={1} minWidth={0}>
+                            <Box display="flex" alignItems="center" gap={1.5}>
+                              <CompetitorAvatar
+                                name={entry.partnership}
+                                src={entry.picture_url}
+                                size={52}
+                                tone={isQueued ? "navy" : "muted"}
+                              />
 
                               {/* Competitor Information */}
-                              <Box>
+                              <Box minWidth={0}>
                                 <Typography
                                   variant="h6"
                                   fontWeight="bold"
-                                  color={isQueued ? "#1976d2" : "inherit"}
+                                  color="text.primary"
+                                  sx={{ overflowWrap: "anywhere" }}
                                 >
                                   {entry.partnership}
                                 </Typography>
@@ -1401,7 +1495,7 @@ function App() {
                                 {isQueued && (
                                   <Typography
                                     variant="body2"
-                                    color="primary"
+                                    color="text.primary"
                                     fontWeight="bold"
                                     mt={0.5}
                                   >
@@ -1477,14 +1571,14 @@ function App() {
                         {/* Action buttons */}
                         <Box display="flex" gap={1} flexWrap="wrap">
                           {/* Primary Action Button */}
+                          {/* Orange only for the usual job: queueing a dog that hasn't run.
+                              Re-queueing a finished run keeps its red warning outline. */}
                           <Button
-                            variant={isQueued ? "contained" : "outlined"}
+                            variant={
+                              !isQueued && !isInactive ? "contained" : "outlined"
+                            }
                             color={
-                              isQueued
-                                ? "primary"
-                                : isCompleted
-                                  ? "error"
-                                  : "success"
+                              !isQueued && isCompleted ? "error" : "primary"
                             }
                             onClick={() => {
                               setQueuedEntry(entry);
@@ -1504,7 +1598,7 @@ function App() {
                           {/* Secondary Action Button */}
                           <Button
                             variant="outlined"
-                            color="secondary"
+                            color="primary"
                             onClick={() => {
                               setChangeHandlerName(true);
                               setNewHandlerName("");
@@ -1523,7 +1617,7 @@ function App() {
                           {isQueued && (
                             <Button
                               variant="outlined"
-                              color="warning"
+                              color="secondary"
                               onClick={() => {
                                 setBumpEntry(entry);
                                 setBumpConfirmOpen(true);
@@ -1544,11 +1638,11 @@ function App() {
                   );
                 })
             ) : (
-              <Card sx={{ bgcolor: "#f8f9fa", mx: { xs: 0, md: 0 } }}>
-                <CardContent sx={{ p: { xs: 1, md: 2 } }}>
+              <Card>
+                <CardContent sx={{ py: 4 }}>
                   <Typography
                     variant="h6"
-                    color="text.secondary"
+                    color="text.primary"
                     textAlign="center"
                   >
                     No entries found for this class and height
@@ -1577,45 +1671,127 @@ function App() {
         display: "flex",
         flexDirection: "column",
         minHeight: "100vh",
-        bgcolor: "#cfd8e3",
+        bgcolor: colors.page,
       }}
     >
       <CssBaseline />
 
-      {/* App Bar */}
-      <AppBar position="static">
-        <Toolbar>
-          <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
-            Easy Agility Admin
-          </Typography>
-          <IconButton color="inherit" onClick={() => getNextEntry()}>
-            <Refresh />
-          </IconButton>
-        </Toolbar>
-      </AppBar>
-
-      {/* Main Content */}
-      <Container
-        maxWidth="lg"
+      {/* Navy hero: brand, the show, and the Scrime | Queue switch. The first
+          card below overlaps its bottom edge. */}
+      <Box
+        component="header"
         sx={{
-          flexGrow: 1,
-          py: { xs: 0, md: 2 },
-          px: { xs: 0, md: 2 },
-          bgcolor: "#cfd8e3",
+          background: heroBackground,
+          color: colors.white,
+          pt: 1,
+          pb: `calc(20px + ${HERO_OVERLAP}px)`,
+          mb: `-${HERO_OVERLAP}px`,
         }}
       >
-        {/* Tab Navigation */}
-        <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 3 }}>
+        <Container maxWidth="md" sx={{ px: { xs: 1.5, sm: 3 } }}>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 1.25,
+              minHeight: 52,
+              mb: 1,
+            }}
+          >
+            <Box
+              component="img"
+              src={dogLogo}
+              alt=""
+              sx={{ width: 36, height: 20, objectFit: "contain" }}
+            />
+            <Typography
+              component="div"
+              sx={{ flexGrow: 1, color: colors.white, fontSize: 17, fontWeight: 700 }}
+            >
+              Easy Agility
+            </Typography>
+            <IconButton
+              aria-label="Refresh"
+              onClick={() => getNextEntry()}
+              sx={{ ...onHeroButtonSx, width: 44, height: 44 }}
+            >
+              <Refresh />
+            </IconButton>
+          </Box>
+
+          <Typography component="div" sx={kickerSx}>
+            Ring admin
+          </Typography>
+          <Typography
+            component="h1"
+            sx={{
+              color: colors.white,
+              fontWeight: 700,
+              fontSize: { xs: 26, sm: 32 },
+              lineHeight: { xs: "32px", sm: "38px" },
+              m: 0,
+              overflowWrap: "anywhere",
+            }}
+          >
+            {show?.name || "Easy Agility admin"}
+          </Typography>
+          {formatShowDate(show?.date) || show?.venue ? (
+            <Typography
+              component="div"
+              sx={{
+                color: colors.heroText,
+                fontSize: 16,
+                lineHeight: "22px",
+                mt: 0.5,
+              }}
+            >
+              {formatShowDate(show?.date)}
+              {show?.venue ? (
+                // The venue is hidden on phones, to keep the keypad near the top.
+                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                  {formatShowDate(show?.date) ? " · " : ""}
+                  {show.venue}
+                </Box>
+              ) : null}
+            </Typography>
+          ) : null}
+
+          {/* Scrime | Queue, as a segmented control on the hero */}
           <Tabs
             value={activeTab}
             onChange={handleTabChange}
             variant="fullWidth"
+            sx={{
+              mt: 2,
+              bgcolor: colors.heroFill,
+              borderColor: colors.heroLine,
+              "& .MuiTab-root": {
+                minHeight: 44,
+                color: "rgba(255,255,255,0.88)",
+              },
+              "& .MuiTab-root:hover": { bgcolor: "rgba(255,255,255,0.08)" },
+              "& .MuiTab-root.Mui-selected": {
+                bgcolor: colors.white,
+                color: colors.navy,
+              },
+            }}
           >
             <Tab label="Scrime" icon={<PlayArrow />} iconPosition="start" />
             <Tab label="Queue" icon={<Queue />} iconPosition="start" />
           </Tabs>
-        </Box>
+        </Container>
+      </Box>
 
+      {/* Main Content */}
+      <Container
+        component="main"
+        maxWidth="md"
+        sx={{
+          flexGrow: 1,
+          px: { xs: 1.5, sm: 3 },
+          pb: 4,
+        }}
+      >
         {/* Tab Panels */}
         <TabPanel value={activeTab} index={0}>
           <Box>
@@ -1648,7 +1824,7 @@ function App() {
               onClick={() => submitResult(nextEntry.id)}
               disabled={disableSubmit}
               variant="contained"
-              color="success"
+              color="primary"
               fullWidth
             >
               Confirm
@@ -1656,7 +1832,7 @@ function App() {
             <Button
               onClick={() => setSubmitResultOpen(false)}
               variant="outlined"
-              color="error"
+              color="primary"
               fullWidth
             >
               Cancel
@@ -1674,45 +1850,11 @@ function App() {
 
           {/* Competitor Avatar and Information */}
           <Box display="flex" alignItems="center" gap={2} mb={3}>
-            {/* Competitor Picture or Default Avatar */}
-            <Box
-              sx={{
-                width: 80,
-                height: 80,
-                borderRadius: "50%",
-                border: "2px solid #e0e0e0",
-                flexShrink: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                bgcolor: queuedEntry.picture_url ? "transparent" : "#f5f5f5",
-                color: "#757575",
-                fontSize: "32px",
-                fontWeight: "bold",
-              }}
-            >
-              {queuedEntry.picture_url ? (
-                <Box
-                  component="img"
-                  src={queuedEntry.picture_url}
-                  alt={`${queuedEntry.partnership}`}
-                  sx={{
-                    width: "100%",
-                    height: "100%",
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                  }}
-                />
-              ) : (
-                // Default avatar with initials or icon
-                queuedEntry.partnership
-                  ?.split(" ")
-                  .map((name) => name[0])
-                  .join("")
-                  .toUpperCase()
-                  .slice(0, 2) || "?"
-              )}
-            </Box>
+            <CompetitorAvatar
+              name={queuedEntry.partnership}
+              src={queuedEntry.picture_url}
+              size={72}
+            />
 
             {/* Competitor Details */}
             <Box>
@@ -1779,7 +1921,7 @@ function App() {
                 setQueueConfirmOpen(false);
               }}
               variant="outlined"
-              color="error"
+              color="primary"
               fullWidth
             >
               Cancel
@@ -1794,7 +1936,7 @@ function App() {
                 setQueueConfirmOpen(false);
               }}
               variant="contained"
-              color="success"
+              color="primary"
               fullWidth
             >
               Confirm
@@ -1927,7 +2069,7 @@ function App() {
                 setCloseClassPin("");
               }}
               variant="outlined"
-              color="error"
+              color="primary"
               fullWidth
             >
               Cancel
@@ -1941,7 +2083,7 @@ function App() {
                 }
               }}
               variant="contained"
-              color="warning"
+              color="error"
               fullWidth
               disabled={closeClassPin !== CLOSE_CLASS_PIN}
             >
@@ -1993,7 +2135,7 @@ function App() {
             <Button
               onClick={() => setSendMessageOpen(false)}
               variant="outlined"
-              color="error"
+              color="primary"
               fullWidth
             >
               Cancel
@@ -2005,7 +2147,7 @@ function App() {
                 setSendMessageOpen(false);
               }}
               variant="contained"
-              color="success"
+              color="primary"
               fullWidth
             >
               Send
@@ -2047,7 +2189,7 @@ function App() {
             <Button
               onClick={updateClassDetails}
               variant="contained"
-              color="success"
+              color="primary"
               fullWidth
             >
               Confirm
@@ -2055,7 +2197,7 @@ function App() {
             <Button
               onClick={() => setClassDetailsOpen(false)}
               variant="outlined"
-              color="error"
+              color="primary"
               fullWidth
             >
               Close
@@ -2091,7 +2233,7 @@ function App() {
                 getEntries(classValue);
               }}
               variant="contained"
-              color="success"
+              color="primary"
               fullWidth
             >
               Confirm
@@ -2099,7 +2241,7 @@ function App() {
             <Button
               onClick={() => setChangeHandlerName(false)}
               variant="outlined"
-              color="error"
+              color="primary"
               fullWidth
             >
               Cancel
@@ -2117,49 +2259,15 @@ function App() {
 
           {/* Competitor Avatar and Information */}
           <Box display="flex" alignItems="center" gap={2} mb={3}>
-            {/* Competitor Picture or Default Avatar */}
-            <Box
-              sx={{
-                width: 80,
-                height: 80,
-                borderRadius: "50%",
-                border: "2px solid #e0e0e0",
-                flexShrink: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                bgcolor: bumpEntry.picture_url ? "transparent" : "#f5f5f5",
-                color: "#757575",
-                fontSize: "32px",
-                fontWeight: "bold",
-              }}
-            >
-              {bumpEntry.picture_url ? (
-                <Box
-                  component="img"
-                  src={bumpEntry.picture_url}
-                  alt={`${bumpEntry.partnership}`}
-                  sx={{
-                    width: "100%",
-                    height: "100%",
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                  }}
-                />
-              ) : (
-                // Default avatar with initials or icon
-                bumpEntry.partnership
-                  ?.split(" ")
-                  .map((name) => name[0])
-                  .join("")
-                  .toUpperCase()
-                  .slice(0, 2) || "?"
-              )}
-            </Box>
+            <CompetitorAvatar
+              name={bumpEntry.partnership}
+              src={bumpEntry.picture_url}
+              size={72}
+            />
 
             {/* Competitor Details */}
             <Box>
-              <Typography variant="h5" fontWeight="bold" color="warning.main">
+              <Typography variant="h5" fontWeight="bold" color={colors.accentText}>
                 {bumpEntry.partnership}
               </Typography>
               <Typography variant="body1" color="text.secondary">
@@ -2167,7 +2275,7 @@ function App() {
               </Typography>
               <Typography
                 variant="body2"
-                color="warning.main"
+                color={colors.accentText}
                 fontWeight="bold"
                 mt={0.5}
               >
@@ -2191,7 +2299,7 @@ function App() {
             <Button
               onClick={() => setBumpConfirmOpen(false)}
               variant="outlined"
-              color="error"
+              color="primary"
               fullWidth
             >
               Cancel
@@ -2203,7 +2311,7 @@ function App() {
                 setBumpEntry({} as Entry);
               }}
               variant="contained"
-              color="warning"
+              color="primary"
               fullWidth
             >
               Bump to Top
