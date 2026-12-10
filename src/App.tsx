@@ -88,13 +88,21 @@ const keypadSx = (bg: string, fg: string = colors.white) => ({
   "&:hover": { bgcolor: bg, filter: "brightness(0.92)" },
 });
 
-/** Scoring keypad colours, in the colour families the ring has always used. */
+/**
+ * Scoring keypad colours. Each key differs in both colour and lightness, so the keys
+ * stay easy to tell apart at a glance, with colour blindness too. Every label is at
+ * least 5:1 against its key.
+ */
+type KeyColour = { bg: string; fg: string };
 const KEYPAD = {
-  fault: colors.successText,
-  handler: colors.mutedText,
-  nfc: colors.navyMid,
-  eliminated: colors.error,
+  refusal: { bg: "#F2B233", fg: colors.navy }, // R: amber
+  fault: { bg: "#00796B", fg: colors.white }, // 5: teal
+  fault100: { bg: "#004D40", fg: colors.white }, // 100F (Pairs): dark teal
+  handler: { bg: "#6A3D9A", fg: colors.white }, // H: purple
+  nfc: { bg: "#7CC0EC", fg: colors.navy }, // NFC: sky blue
+  eliminated: { bg: colors.error, fg: colors.white }, // E: red
 };
+const keySx = ({ bg, fg }: KeyColour) => keypadSx(bg, fg);
 
 const initialsOf = (name?: string) =>
   name
@@ -200,8 +208,8 @@ type C = {
   status?: string;
 };
 
-const showID = 81;
-const ringId = 23;
+const showID = 88;
+const ringId = 3;
 const CLOSE_CLASS_PIN = "7359"; // PIN code required to close a class
 const IS_WISHTICKET_SHOW = false;
 
@@ -923,7 +931,7 @@ function App() {
             disabled={eliminated}
             onClick={() => setEliminated(!eliminated)}
             sx={{
-              ...keypadSx(KEYPAD.eliminated),
+              ...keySx(KEYPAD.eliminated),
               width: "100%",
               minHeight: "80px",
               fontSize: "1.5rem",
@@ -1027,7 +1035,7 @@ function App() {
           color="error"
           onClick={() => setEliminated(!eliminated)}
           sx={{
-            ...keypadSx(KEYPAD.eliminated),
+            ...keySx(KEYPAD.eliminated),
             minHeight: { xs: "60px", md: "80px" },
             fontSize: { xs: "1.2rem", md: "1.5rem" },
           }}
@@ -1074,7 +1082,7 @@ function App() {
             variant="contained"
             onClick={() => setFaults([...faults, "R"])}
             sx={{
-              ...keypadSx(KEYPAD.fault),
+              ...keySx(KEYPAD.refusal),
               minHeight: "100px",
               fontSize: "2rem",
             }}
@@ -1088,7 +1096,7 @@ function App() {
             variant="contained"
             onClick={() => setFaults([...faults, "5"])}
             sx={{
-              ...keypadSx(KEYPAD.fault),
+              ...keySx(KEYPAD.fault),
               minHeight: "100px",
               fontSize: "2rem",
             }}
@@ -1104,7 +1112,7 @@ function App() {
               variant="contained"
               onClick={() => setFaults100([...faults100, "100"])}
               sx={{
-                ...keypadSx(KEYPAD.fault),
+                ...keySx(KEYPAD.fault100),
                 minHeight: "100px",
                 fontSize: "2rem",
               }}
@@ -1120,7 +1128,7 @@ function App() {
             variant="contained"
             onClick={() => setFaults([...faults, "H"])}
             sx={{
-              ...keypadSx(KEYPAD.handler),
+              ...keySx(KEYPAD.handler),
               minHeight: "100px",
               fontSize: "2rem",
             }}
@@ -1134,7 +1142,7 @@ function App() {
             variant="contained"
             onClick={() => setNFCRun(!nfcRun)}
             sx={{
-              ...keypadSx(KEYPAD.nfc),
+              ...keySx(KEYPAD.nfc),
               minHeight: "100px",
               fontSize: "1.8rem",
             }}
@@ -1149,7 +1157,7 @@ function App() {
             variant="contained"
             onClick={() => setEliminated(!eliminated)}
             sx={{
-              ...keypadSx(KEYPAD.eliminated),
+              ...keySx(KEYPAD.eliminated),
               minHeight: "100px",
               fontSize: "2rem",
             }}
