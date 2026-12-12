@@ -208,8 +208,8 @@ type C = {
   status?: string;
 };
 
-const showID = 88;
-const ringId = 3;
+const showID = 78;
+const ringId = 8;
 const CLOSE_CLASS_PIN = "7359"; // PIN code required to close a class
 const IS_WISHTICKET_SHOW = false;
 
