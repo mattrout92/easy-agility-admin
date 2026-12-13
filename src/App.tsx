@@ -41,29 +41,19 @@ import {
   EmojiEvents,
   Logout,
   Lock,
+  PersonRemove,
+  Undo,
 } from "@mui/icons-material";
 import axios from "axios";
 import { colors, HERO_OVERLAP, radius, shadow, type } from "./theme/tokens";
 import { heroBackground, kickerSx, onHeroButtonSx } from "./theme/ui";
+import { modalStyle } from "./theme/modal";
 import dogLogo from "./assets/easy-agility-dog-white.png";
-
-/** A dialog: a white, rounded, raised card that fits a phone screen. */
-const modalStyle = {
-  position: "absolute" as "absolute",
-  top: "50%",
-  left: "50%",
-  transform: "translate(-50%, -50%)",
-  width: 400,
-  maxWidth: "calc(100vw - 32px)",
-  maxHeight: "calc(100vh - 32px)",
-  overflowY: "auto" as "auto",
-  boxSizing: "border-box" as "border-box",
-  bgcolor: colors.white,
-  borderRadius: `${radius.xl}px`,
-  boxShadow: shadow.raised,
-  outline: "none",
-  p: { xs: 2.5, sm: 3 },
-};
+import {
+  ConfirmRunChange,
+  RunsDialog,
+} from "./Components/RunWithdrawals/component";
+import { reinstateRun, RunChange } from "./Components/RunWithdrawals/runs";
 
 /** A small, uppercase, spaced label in muted navy, e.g. above a card's title. */
 const sectionLabelSx = {
@@ -270,6 +260,12 @@ function App() {
   const [bumpEntry, setBumpEntry] = useState<Entry>({} as Entry);
   const [closeClassPin, setCloseClassPin] = useState<string>("");
   const [isWishTicket, setIsWishTicket] = useState<boolean>(false);
+  // Withdrawing runs: the competitor whose runs are open, and a reinstate
+  // started from a withdrawn card, waiting for confirmation.
+  const [runsEntry, setRunsEntry] = useState<Entry | null>(null);
+  const [reinstateChange, setReinstateChange] = useState<RunChange | null>(
+    null,
+  );
 
   const [queuedEntry, setQueuedEntry] = useState<Entry>({} as Entry);
   const [nextEntry, setNextEntry] = useState<Entry>({} as Entry);
@@ -530,6 +526,18 @@ function App() {
       `https://api.easyagility.co.uk/entries/${entryId}/unqueue`,
     );
     await getEntries(classValue);
+  };
+
+  const notify = (message: string, severity: "success" | "error") => {
+    setSnackbarMessage(message);
+    setSnackbarSeverity(severity);
+    setSnackbarOpen(true);
+  };
+
+  // A withdrawal can take a dog off the queue, so reload both lists.
+  const refreshAfterRunChange = () => {
+    getEntries(classValue).catch((err) => console.error(err));
+    getNextEntry().catch((err) => console.error(err));
   };
 
   const bumpToTop = async (entryId: number) => {
@@ -1580,28 +1588,54 @@ function App() {
                         <Box display="flex" gap={1} flexWrap="wrap">
                           {/* Primary Action Button */}
                           {/* Orange only for the usual job: queueing a dog that hasn't run.
-                              Re-queueing a finished run keeps its red warning outline. */}
-                          <Button
-                            variant={
-                              !isQueued && !isInactive ? "contained" : "outlined"
-                            }
-                            color={
-                              !isQueued && isCompleted ? "error" : "primary"
-                            }
-                            onClick={() => {
-                              setQueuedEntry(entry);
-                              setQueueConfirmOpen(true);
-                            }}
-                            sx={{
-                              flex: 2,
-                              minHeight: "48px",
-                              fontSize: "0.9rem",
-                              fontWeight: "bold",
-                            }}
-                            startIcon={isQueued ? <Cancel /> : <Queue />}
-                          >
-                            {isQueued ? "Unqueue" : "Queue"}
-                          </Button>
+                              Re-queueing a finished run keeps its red warning outline.
+                              A withdrawn run is reinstated before it can be queued. */}
+                          {isWithdrawn ? (
+                            <Button
+                              variant="outlined"
+                              color="primary"
+                              onClick={() =>
+                                setReinstateChange(
+                                  reinstateRun(
+                                    entry.partnership || `Entry #${entry.id}`,
+                                    entry.id,
+                                    entry.class_name,
+                                  ),
+                                )
+                              }
+                              sx={{
+                                flex: 2,
+                                minHeight: "48px",
+                                fontSize: "0.9rem",
+                                fontWeight: "bold",
+                              }}
+                              startIcon={<Undo />}
+                            >
+                              Reinstate
+                            </Button>
+                          ) : (
+                            <Button
+                              variant={
+                                !isQueued && !isInactive ? "contained" : "outlined"
+                              }
+                              color={
+                                !isQueued && isCompleted ? "error" : "primary"
+                              }
+                              onClick={() => {
+                                setQueuedEntry(entry);
+                                setQueueConfirmOpen(true);
+                              }}
+                              sx={{
+                                flex: 2,
+                                minHeight: "48px",
+                                fontSize: "0.9rem",
+                                fontWeight: "bold",
+                              }}
+                              startIcon={isQueued ? <Cancel /> : <Queue />}
+                            >
+                              {isQueued ? "Unqueue" : "Queue"}
+                            </Button>
+                          )}
 
                           {/* Secondary Action Button */}
                           <Button
@@ -1640,6 +1674,22 @@ function App() {
                               Bump
                             </Button>
                           )}
+
+                          {/* The competitor's runs at the show: withdraw one or all, or reinstate.
+                              Its own row on phones, where four buttons don't fit. */}
+                          <Button
+                            variant="outlined"
+                            color={isWithdrawn ? "primary" : "error"}
+                            onClick={() => setRunsEntry(entry)}
+                            sx={{
+                              flex: { xs: "1 0 100%", md: 1 },
+                              minHeight: "48px",
+                              fontSize: "0.85rem",
+                            }}
+                            startIcon={<PersonRemove />}
+                          >
+                            {isWithdrawn ? "Runs" : "Withdraw"}
+                          </Button>
                         </Box>
                       </CardContent>
                     </Card>
@@ -2329,6 +2379,22 @@ function App() {
       </Modal>
 
       {/* Snackbar */}
+      {/* Withdraw or reinstate a competitor's runs */}
+      <RunsDialog
+        showID={showID}
+        entry={runsEntry}
+        onClose={() => setRunsEntry(null)}
+        onChanged={refreshAfterRunChange}
+        notify={notify}
+      />
+      <ConfirmRunChange
+        showID={showID}
+        change={reinstateChange}
+        onClose={() => setReinstateChange(null)}
+        onDone={refreshAfterRunChange}
+        notify={notify}
+      />
+
       <Snackbar
         open={snackbarOpen}
         autoHideDuration={6000}
