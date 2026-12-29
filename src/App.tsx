@@ -26,6 +26,7 @@ import {
   FormControlLabel,
   FormLabel,
   Checkbox,
+  Dialog,
 } from "@mui/material";
 import {
   PlayArrow,
@@ -54,6 +55,20 @@ import {
   RunsDialog,
 } from "./Components/RunWithdrawals/component";
 import { reinstateRun, RunChange } from "./Components/RunWithdrawals/runs";
+import { SignIn } from "./Components/RingSession/SignIn";
+import {
+  attachRingSession,
+  clearRingSession,
+  endsSoon,
+  formatSessionEnd,
+  isActive,
+  loadRingSession,
+  RING_MESSAGES,
+  RingSession,
+  saveRingSession,
+  signIn as ringSignIn,
+} from "./Components/RingSession/ringSession";
+import { HandlerNote, HandlerNoteChip } from "./Components/RingNotes/component";
 
 /** A small, uppercase, spaced label in muted navy, e.g. above a card's title. */
 const sectionLabelSx = {
@@ -175,7 +190,16 @@ export type Entry = {
   withdrawn?: boolean;
   is_wish_ticket?: boolean;
   league_points?: number;
+  // Only sent to a ring device signed in to this show, and not while a
+  // substitute handler is running.
+  handler_picture_url?: string;
+  scrime_note?: string;
+  ring_session_accepted?: boolean;
 };
+
+/** "Ann Smith" from "Ann Smith and Rex (G3 - Large)". */
+const handlerNameOf = (partnership?: string) =>
+  (partnership || "").split(" and ")[0];
 
 type LeaguePointsPreviewGroup = {
   height: string;
@@ -202,6 +226,12 @@ const showID = 82;
 const ringId = 0; // 0 is every ring: this show's classes aren't on one yet
 const CLOSE_CLASS_PIN = "7359"; // PIN code required to close a class
 const IS_WISHTICKET_SHOW = false;
+
+/** This device's ring session for this show, if it hasn't ended. */
+const currentRingSession = (): RingSession | null => {
+  const session = loadRingSession(window.localStorage);
+  return isActive(session, showID, Date.now()) ? session : null;
+};
 
 // Tab Panel Component
 function TabPanel({ children, value, index, ...other }: any) {
@@ -266,6 +296,73 @@ function App() {
   const [reinstateChange, setReinstateChange] = useState<RunChange | null>(
     null,
   );
+  // Ring sign-in (Components/RingSession): one of the show's managers signs
+  // this device in for 24 hours. Without it the sign-in screen covers the
+  // app; with it, every ring request carries the session and the lists carry
+  // handlers' photos and ring notes. App state stays underneath, so a change
+  // refused because the session ended can be made again after signing in.
+  const [ringSession, setRingSession] = useState<RingSession | null>(() => {
+    const session = currentRingSession();
+    if (!session) clearRingSession(window.localStorage);
+    return session;
+  });
+  // Why the sign-in screen is showing, and the email to offer, after a
+  // session ends by itself (not after signing out).
+  const [signInReason, setSignInReason] = useState<string>("");
+  const [lastRingEmail, setLastRingEmail] = useState<string>("");
+  const [renewSignInOpen, setRenewSignInOpen] = useState<boolean>(false);
+  const [signOutOpen, setSignOutOpen] = useState<boolean>(false);
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  const endRingSession = (reason: string) => {
+    const ended = loadRingSession(window.localStorage);
+    clearRingSession(window.localStorage);
+    setRingSession(null);
+    setRenewSignInOpen(false);
+    setSignInReason(reason);
+    setLastRingEmail(reason ? ended?.email ?? "" : "");
+  };
+
+  const onRingSignedIn = (session: RingSession) => {
+    saveRingSession(window.localStorage, session);
+    setRingSession(session);
+    setSignInReason("");
+    setRenewSignInOpen(false);
+    setNow(Date.now());
+    // Reload, so photos and notes appear.
+    refreshAfterRunChange();
+  };
+
+  const signOut = () => {
+    setSignOutOpen(false);
+    endRingSession("");
+    refreshAfterRunChange();
+  };
+
+  // Every ring request carries the session; a refused one ends it.
+  useEffect(
+    () => attachRingSession(axios, currentRingSession, endRingSession),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  // A clock for the session's end, also checked when the tablet wakes.
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const timer = setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (ringSession && !isActive(ringSession, showID, now)) {
+      endRingSession(RING_MESSAGES.expired);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ringSession, now]);
 
   const [queuedEntry, setQueuedEntry] = useState<Entry>({} as Entry);
   const [nextEntry, setNextEntry] = useState<Entry>({} as Entry);
@@ -489,10 +586,20 @@ function App() {
   };
 
   const getNextEntry = async () => {
+    // The session is sent by attachRingSession. If the server didn't accept
+    // it (say the sign-in secret changed), end it now, not at the next action.
+    const sent = currentRingSession()?.token;
     const response = await axios.get(
       `https://api.easyagility.co.uk/shows/${showID}/entries/next?ring_id=${ringId}`,
     );
     setNextEntry(response.data);
+    if (
+      sent &&
+      sent === currentRingSession()?.token &&
+      !response.data?.ring_session_accepted
+    ) {
+      endRingSession(RING_MESSAGES.notAccepted);
+    }
   };
 
   const getEntries = async (classValue: number) => {
@@ -780,6 +887,13 @@ function App() {
               src={nextEntry.picture_url}
               size={56}
             />
+            {nextEntry.handler_picture_url && (
+              <CompetitorAvatar
+                name={handlerNameOf(nextEntry.partnership)}
+                src={nextEntry.handler_picture_url}
+                size={56}
+              />
+            )}
 
             {/* Compact Competitor Details */}
             <Box flex={1} minWidth={0}>
@@ -819,10 +933,8 @@ function App() {
             {nfcRun && (
               <Chip label="NFC" color="info" icon={<Speed />} size="small" />
             )}
-            {nextEntry.partnership?.includes("Olivia Wood") && (
-              <Chip label="Autistic" color="warning" size="small" />
-            )}
           </Box>
+          <HandlerNote note={nextEntry.scrime_note} sx={{ mt: 1.5 }} />
         </CardContent>
       </Card>
     );
@@ -1491,6 +1603,14 @@ function App() {
                                 size={52}
                                 tone={isQueued ? "navy" : "muted"}
                               />
+                              {entry.handler_picture_url && (
+                                <CompetitorAvatar
+                                  name={handlerNameOf(entry.partnership)}
+                                  src={entry.handler_picture_url}
+                                  size={40}
+                                  tone={isQueued ? "navy" : "muted"}
+                                />
+                              )}
 
                               {/* Competitor Information */}
                               <Box minWidth={0}>
@@ -1581,6 +1701,7 @@ function App() {
                                 icon={<Speed />}
                               />
                             )}
+                            <HandlerNoteChip note={entry.scrime_note} />
                           </Box>
                         </Box>
 
@@ -1768,6 +1889,16 @@ function App() {
             >
               Easy Agility
             </Typography>
+            {ringSession && (
+              <IconButton
+                aria-label="Sign out"
+                title="Sign out"
+                onClick={() => setSignOutOpen(true)}
+                sx={{ ...onHeroButtonSx, width: 44, height: 44 }}
+              >
+                <Logout />
+              </IconButton>
+            )}
             <IconButton
               aria-label="Refresh"
               onClick={() => getNextEntry()}
@@ -1813,6 +1944,40 @@ function App() {
               ) : null}
             </Typography>
           ) : null}
+
+          {ringSession && (
+            <Typography
+              component="div"
+              sx={{
+                color: colors.heroText,
+                fontSize: 14,
+                lineHeight: "20px",
+                mt: 1,
+                overflowWrap: "anywhere",
+              }}
+            >
+              Signed in as {ringSession.email} · until{" "}
+              {formatSessionEnd(ringSession.expiresAt, now)}
+            </Typography>
+          )}
+          {ringSession && endsSoon(ringSession, now) && (
+            <Alert
+              severity="warning"
+              sx={{ mt: 1.5, alignItems: "center" }}
+              action={
+                <Button
+                  color="inherit"
+                  onClick={() => setRenewSignInOpen(true)}
+                  sx={{ fontWeight: 700, minHeight: 44 }}
+                >
+                  Sign in again
+                </Button>
+              }
+            >
+              Sign-in ends at {formatSessionEnd(ringSession.expiresAt, now)}.
+              Sign in again for another 24 hours.
+            </Alert>
+          )}
 
           {/* Scrime | Queue, as a segmented control on the hero */}
           <Tabs
@@ -1913,6 +2078,13 @@ function App() {
               src={queuedEntry.picture_url}
               size={72}
             />
+            {queuedEntry.handler_picture_url && (
+              <CompetitorAvatar
+                name={handlerNameOf(queuedEntry.partnership)}
+                src={queuedEntry.handler_picture_url}
+                size={72}
+              />
+            )}
 
             {/* Competitor Details */}
             <Box>
@@ -1946,11 +2118,7 @@ function App() {
             {queuedEntry.queued_at ? "unqueue" : "queue"}{" "}
             {queuedEntry.partnership}?
           </Typography>
-          {queuedEntry.partnership?.includes("Olivia Wood") && (
-            <Alert severity="info" sx={{ mb: 2 }}>
-              ***Please note this competitor is autistic.***
-            </Alert>
-          )}
+          <HandlerNote note={queuedEntry.scrime_note} sx={{ mb: 2 }} />
 
           {/* Wish Ticket Checkbox - Only show when IS_WISHTICKET_SHOW is true, competitor has already run, and we're queueing (not unqueueing) */}
           {IS_WISHTICKET_SHOW &&
@@ -2284,11 +2452,17 @@ function App() {
           />
           <Box display="flex" gap={2}>
             <Button
-              onClick={() => {
-                changeHandlerNameReq();
+              onClick={async () => {
                 setChangeHandlerName(false);
                 setNewHandlerName("");
-                getEntries(classValue);
+                try {
+                  await changeHandlerNameReq();
+                } catch (err) {
+                  console.error(err);
+                  notify("Couldn't change the handler's name. Try again.", "error");
+                }
+                // A substitute hides the entered handler's photo and note.
+                refreshAfterRunChange();
               }}
               variant="contained"
               color="primary"
@@ -2322,6 +2496,13 @@ function App() {
               src={bumpEntry.picture_url}
               size={72}
             />
+            {bumpEntry.handler_picture_url && (
+              <CompetitorAvatar
+                name={handlerNameOf(bumpEntry.partnership)}
+                src={bumpEntry.handler_picture_url}
+                size={72}
+              />
+            )}
 
             {/* Competitor Details */}
             <Box>
@@ -2394,6 +2575,60 @@ function App() {
         onDone={refreshAfterRunChange}
         notify={notify}
       />
+
+      {/* Ring sign-in: covers the app until one of the show's managers signs
+          in, or while signing in again early. */}
+      <Dialog
+        fullScreen
+        open={!ringSession || renewSignInOpen}
+        aria-labelledby="ring-sign-in-title"
+      >
+        <SignIn
+          key={ringSession ? "renew" : `sign-in-${signInReason}`}
+          showName={show?.name}
+          reason={ringSession ? "" : signInReason}
+          defaultEmail={ringSession?.email ?? lastRingEmail}
+          signIn={(email, password) =>
+            ringSignIn(axios, email, password, showID)
+          }
+          onSignedIn={onRingSignedIn}
+          onCancel={ringSession ? () => setRenewSignInOpen(false) : undefined}
+        />
+      </Dialog>
+
+      <Modal
+        open={signOutOpen}
+        onClose={() => setSignOutOpen(false)}
+        aria-labelledby="sign-out-title"
+      >
+        <Box sx={modalStyle}>
+          <Typography id="sign-out-title" variant="h6" component="h2" mb={1}>
+            Sign out of this ring device?
+          </Typography>
+          <Typography variant="body2" color="text.secondary" mb={2}>
+            One of the show's managers will need to sign in again before
+            anything else can be scored here.
+          </Typography>
+          <Box display="flex" gap={1.5} flexWrap="wrap">
+            <Button
+              variant="contained"
+              color="error"
+              onClick={signOut}
+              sx={{ flex: "1 1 120px", minHeight: 44 }}
+            >
+              Sign out
+            </Button>
+            <Button
+              variant="outlined"
+              color="primary"
+              onClick={() => setSignOutOpen(false)}
+              sx={{ flex: "1 1 120px", minHeight: 44 }}
+            >
+              Cancel
+            </Button>
+          </Box>
+        </Box>
+      </Modal>
 
       <Snackbar
         open={snackbarOpen}
