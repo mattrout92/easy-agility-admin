@@ -226,6 +226,10 @@ const showID = 82;
 const ringId = 0; // 0 is every ring: this show's classes aren't on one yet
 const CLOSE_CLASS_PIN = "7359"; // PIN code required to close a class
 const IS_WISHTICKET_SHOW = false;
+// TEMPORARY: false opens the app without signing in. The server still decides
+// what needs a session, so the sign-in screen shows only if it refuses a
+// change. Set back to true to ask for sign-in up front again.
+const RING_LOGIN_REQUIRED = false;
 
 /** This device's ring session for this show, if it hasn't ended. */
 const currentRingSession = (): RingSession | null => {
@@ -2577,10 +2581,15 @@ function App() {
       />
 
       {/* Ring sign-in: covers the app until one of the show's managers signs
-          in, or while signing in again early. */}
+          in, or while signing in again early. With RING_LOGIN_REQUIRED off,
+          only after the server refuses a change, and it can be cancelled. */}
       <Dialog
         fullScreen
-        open={!ringSession || renewSignInOpen}
+        open={
+          renewSignInOpen ||
+          (!ringSession &&
+            (RING_LOGIN_REQUIRED || signInReason === RING_MESSAGES.refused))
+        }
         aria-labelledby="ring-sign-in-title"
       >
         <SignIn
@@ -2592,7 +2601,13 @@ function App() {
             ringSignIn(axios, email, password, showID)
           }
           onSignedIn={onRingSignedIn}
-          onCancel={ringSession ? () => setRenewSignInOpen(false) : undefined}
+          onCancel={
+            ringSession
+              ? () => setRenewSignInOpen(false)
+              : RING_LOGIN_REQUIRED
+                ? undefined
+                : () => setSignInReason("")
+          }
         />
       </Dialog>
 
